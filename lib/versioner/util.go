@@ -215,7 +215,7 @@ func dupDirTree(srcFs, dstFs fs.Filesystem, path string) error {
 		if !dir.IsDir() {
 			return errors.New("destination exists but is not a directory")
 		}
-		if dir.Mode()&minDirPerms != minDirPerms {
+		if !fs.PreserveDirectoryACL && dir.Mode()&minDirPerms != minDirPerms {
 			// We want all the required permission bits set
 			_ = dstFs.Chmod(path, dir.Mode()&allPerms|minDirPerms)
 		}
@@ -261,8 +261,11 @@ func dupDirTree(srcFs, dstFs fs.Filesystem, path string) error {
 		return err
 	}
 
-	// Extra chmod to ensure our permissions override umask
-	_ = dstFs.Chmod(path, srcPerms)
+	// Extra chmod to ensure our permissions override umask. On fnOS,
+	// leave the inherited ACL intact instead.
+	if !fs.PreserveDirectoryACL {
+		_ = dstFs.Chmod(path, srcPerms)
+	}
 
 	return nil
 }
