@@ -1,0 +1,77 @@
+name: Publish verified fnOS v2.2.0-fnos.1
+
+on:
+  push:
+    branches: [fnos-acl]
+    paths: ['.github/workflows/fnos-release.yml']
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: fnos-release-v2.2.0-fnos.1
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'Cloud-Light125/syncthing' && github.ref == 'refs/heads/fnos-acl'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: v2.2.0-fnos.1
+      SOURCE_COMMIT: 3ff312c52deaa8fe9ca5e44f49f12cdeb24e8870
+      RUN_ID: '48329099739'
+      ARTIFACT_ID: '16298132858'
+      ARCHIVE_SHA256: 580e528bf0cd1b7a61fec3a945bd64b8d34c8808d75756bc81401063768ecf3a
+      ASSET: syncthing-linux-amd64-v2.2.0-fnos.1.zip
+    steps:
+      - name: Verify successful source build and download exact artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" |
+            jq -e --arg sha "$SOURCE_COMMIT" '.conclusion == "success" and .head_sha == $sha'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID" |
+            jq -e --arg digest "sha256:$ARCHIVE_SHA256" --arg sha "$SOURCE_COMMIT" --argjson run "$RUN_ID" '.expired == false and .digest == $digest and .workflow_run.id == $run and .workflow_run.head_sha == $sha'
+          curl --fail --silent --show-error --location --retry 3 \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" \
+            -o "$ASSET"
+          printf '%s  %s\n' "$ARCHIVE_SHA256" "$ASSET" > "$ASSET.sha256"
+          sha256sum -c "$ASSET.sha256"
+          mkdir verified
+          unzip -q "$ASSET" -d verified
+          (
+            cd verified
+            sha256sum -c SHA256SUMS
+            test "$(cat commit.txt)" = "$SOURCE_COMMIT"
+            grep -F "$TAG" version.txt
+            grep -F 'linux-amd64' version.txt
+            grep -F 'fnosacl' version.txt
+            grep -F 'noupgrade' version.txt
+            test -f LICENSE
+            chmod +x syncthing
+            ./syncthing --version | grep -F "$TAG"
+          )
+      - name: Publish pre-release without overwriting existing releases
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > notes.md <<'NOTES'
+          Unofficial fnOS compatibility build based on Syncthing v2.2.0 (Linux AMD64).
+
+          Detects trimacl mounts and avoids destructive temporary directory chmod operations. Built with fnosacl and noupgrade; self-upgrades are disabled. The fs, model, osutil and versioner regression suites passed in default and fnOS modes. Actual fnOS trimacl integration testing is still pending.
+
+          Keep Ignore Permissions enabled for the affected folders. Back up the original executable and application data before replacing the binary. This ZIP is not an FPK installer.
+
+          The ZIP is the unchanged artifact from the successful CI run 48329099739. Verify the archive using the .sha256 asset and the executable using SHA256SUMS inside the archive. Corresponding source is the exact release tag commit; the MPL 2.0 license is included.
+          NOTES
+          gh release create "$TAG" "$ASSET" "$ASSET.sha256" \
+            --repo "$GITHUB_REPOSITORY" --target "$SOURCE_COMMIT" \
+            --title "Syncthing v2.2.0-fnos.1 (Linux AMD64)" \
+            --prerelease --notes-file notes.md
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url,tagName,isPrerelease,assets
