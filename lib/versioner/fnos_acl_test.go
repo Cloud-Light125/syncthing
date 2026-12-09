@@ -34,6 +34,10 @@ func (f *fnosACLVersionFS) Lstat(name string) (fs.FileInfo, error) {
 	return info, err
 }
 
+func (f *fnosACLVersionFS) PreserveDirectoryACL(_ string) bool {
+	return true
+}
+
 func (f *fnosACLVersionFS) Chmod(name string, _ fs.FileMode) error {
 	f.chmods = append(f.chmods, name)
 	return nil
