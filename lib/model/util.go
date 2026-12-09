@@ -33,7 +33,7 @@ func inWritableDir(fn func(string) error, targetFs fs.Filesystem, path string, i
 
 	const permBits = fs.ModePerm | fs.ModeSetuid | fs.ModeSetgid | fs.ModeSticky
 	var parentErr error
-	if mode := info.Mode() & permBits; !fs.PreserveDirectoryACL && mode&0o200 == 0 {
+	if mode := info.Mode() & permBits; mode&0o200 == 0 && !fs.ShouldPreserveDirectoryACL(targetFs, dir) {
 		// A non-writeable directory (for this user; we assume that's the
 		// relevant part). Temporarily change the mode so we can delete the
 		// file or directory inside it.
