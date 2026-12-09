@@ -8,3 +8,8 @@ package fs
 
 // PreserveDirectoryACL is opt-in; regular builds keep upstream behavior.
 const PreserveDirectoryACL = false
+
+// ShouldPreserveDirectoryACL leaves normal builds unchanged.
+func ShouldPreserveDirectoryACL(Filesystem, string) bool {
+	return false
+}
