@@ -34,9 +34,9 @@ jobs:
           go list -f '{{join .GoFiles " "}}' ./lib/fs | grep -w acl_policy_default.go
           go list -tags fnosacl -f '{{join .GoFiles " "}}' ./lib/fs | grep -w acl_policy_fnos.go
       - name: Default-build regression tests
-        run: go test -short -count=1 -timeout=12m ./lib/model ./lib/osutil ./lib/versioner
+        run: go test -short -count=1 -timeout=12m ./lib/fs ./lib/model ./lib/osutil ./lib/versioner
       - name: fnOS-build regression tests
-        run: go test -short -count=1 -timeout=12m -tags fnosacl,noupgrade ./lib/model ./lib/osutil ./lib/versioner
+        run: go test -short -count=1 -timeout=12m -tags fnosacl,noupgrade ./lib/fs ./lib/model ./lib/osutil ./lib/versioner
       - name: Build Linux AMD64 without self-upgrade
         run: go run build.go -goos linux -goarch amd64 -tags fnosacl -no-upgrade -version "$VERSION" build syncthing
       - name: Verify binary and prepare artifact
