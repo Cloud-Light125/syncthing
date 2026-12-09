@@ -1,0 +1,60 @@
+name: fnOS ACL compatibility build
+
+on:
+  push:
+    branches: [fnos-acl]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fnos-acl-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux-amd64:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      VERSION: v2.2.0-fnos.1
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Generate upstream assets
+        run: go run build.go assets
+      - name: Verify build policy selection
+        run: |
+          go list -f '{{join .GoFiles " "}}' ./lib/fs | grep -w acl_policy_default.go
+          go list -tags fnosacl -f '{{join .GoFiles " "}}' ./lib/fs | grep -w acl_policy_fnos.go
+      - name: Default-build regression tests
+        run: go test -short -count=1 -timeout=12m ./lib/model ./lib/osutil ./lib/versioner
+      - name: fnOS-build regression tests
+        run: go test -short -count=1 -timeout=12m -tags fnosacl,noupgrade ./lib/model ./lib/osutil ./lib/versioner
+      - name: Build Linux AMD64 without self-upgrade
+        run: go run build.go -goos linux -goarch amd64 -tags fnosacl -no-upgrade -version "$VERSION" build syncthing
+      - name: Verify binary and prepare artifact
+        run: |
+          mkdir -p dist
+          install -m 0755 syncthing dist/syncthing
+          dist/syncthing --version | tee dist/version.txt
+          grep -F "$VERSION" dist/version.txt
+          grep -F 'linux-amd64' dist/version.txt
+          grep -F 'fnosacl' dist/version.txt
+          grep -F 'noupgrade' dist/version.txt
+          cp LICENSE dist/LICENSE
+          git rev-parse HEAD > dist/commit.txt
+          printf 'https://github.com/Cloud-Light125/syncthing/tree/%s\n' "$(git rev-parse HEAD)" > dist/source.txt
+          (cd dist && sha256sum syncthing > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: syncthing-linux-amd64-v2.2.0-fnos.1
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
