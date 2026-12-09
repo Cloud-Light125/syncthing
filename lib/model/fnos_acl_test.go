@@ -40,6 +40,10 @@ func (f *fnosACLModelFS) Stat(name string) (fs.FileInfo, error) {
 	return info, err
 }
 
+func (f *fnosACLModelFS) PreserveDirectoryACL(_ string) bool {
+	return true
+}
+
 func (f *fnosACLModelFS) Chmod(_ string, mode fs.FileMode) error {
 	f.chmods = append(f.chmods, mode&fs.ModePerm)
 	return nil
